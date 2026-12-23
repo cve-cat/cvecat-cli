@@ -7,8 +7,8 @@ with no runtime to install, no account and no API key.
 
 It can search and show vulnerabilities, check a product version, check the
 packages installed on a machine, sort a scanner's findings, report what changed,
-and work with Pulse, cve.cat's measurements. Versions before 1.0 are previews:
-flags and output can still change.
+and work with Pulse, cve.cat's measurements. Release candidates, such as 1.0.0-rc2,
+are previews: flags and output can still change.
 
 **Before you deploy it**, three things to know:
 
@@ -38,7 +38,7 @@ The Linux binaries run on any distribution, in slim containers too. On anything
 else, such as an Intel Mac or 32-bit Windows, [build it from source](#build).
 
 ```sh
-version=0.1.0 platform=linux-amd64
+version=1.0.0-rc2 platform=linux-amd64
 base=https://github.com/cve-cat/cvecat-cli/releases/download/v$version
 curl -fLO $base/cvecat-$version-$platform.tar.gz
 curl -fLO $base/SHA256SUMS
@@ -54,10 +54,10 @@ repository's source, by its release workflow on GitHub, shows with the
 [GitHub CLI](https://cli.github.com/):
 
 ```sh
-gh attestation verify cvecat-0.1.0-linux-amd64.tar.gz --repo cve-cat/cvecat-cli
+gh attestation verify cvecat-1.0.0-rc2-linux-amd64.tar.gz --repo cve-cat/cvecat-cli
 ```
 
-On Windows, `Get-FileHash cvecat-0.1.0-windows-amd64.zip` prints the checksum to
+On Windows, `Get-FileHash cvecat-1.0.0-rc2-windows-amd64.zip` prints the checksum to
 compare. Do this before you override any of the warnings below.
 
 ### Unsigned binaries
@@ -71,7 +71,7 @@ browser. After verifying the zip file, remove its mark before you unpack it, in
 PowerShell:
 
 ```powershell
-Unblock-File cvecat-0.1.0-windows-amd64.zip
+Unblock-File cvecat-1.0.0-rc2-windows-amd64.zip
 ```
 
 Smart App Control, and rules of your organization such as AppLocker or App Control

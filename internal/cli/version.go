@@ -9,9 +9,10 @@ import (
 	"runtime/debug"
 )
 
-// Version is the release this source builds. Bump it with each release; it is
-// also sent to cve.cat in the user agent.
-const Version = "0.1.0"
+// Version is the release this source builds. Bump it before each release, here and
+// in the README: the tag has to be the same with a "v" in front. It is also sent
+// to cve.cat in the user agent.
+const Version = "1.0.0-rc2"
 
 // versionLine returns the line "cvecat version" prints: the release, the git
 // commit, the Go version and the platform.

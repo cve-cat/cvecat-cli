@@ -1,6 +1,7 @@
-# Makes a draft release from a tag such as v0.1.0. Nobody sees it until it is
-# published by hand on GitHub. The tag must be the version in
-# internal/cli/version.go.
+# Makes a draft release with all files from a tag such as v1.2.3. Nobody sees it
+# until it is published by hand on GitHub. The tag must be the version in
+# internal/cli/version.go. Push only the tag: a release that was made by hand has
+# no files, and once published, none can be added.
 name: release
 
 on:
@@ -11,7 +12,31 @@ permissions:
   contents: read
 
 jobs:
+  # First, as these are easy to get wrong, and the tests take minutes.
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tag is the version
+        run: |
+          version=v$(make -s version)
+          if [ "$GITHUB_REF_NAME" != "$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but internal/cli/version.go says $version. Change Version, commit, and push a new tag."
+            exit 1
+          fi
+      - name: There is no release yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "::error::$GITHUB_REF_NAME has a release already. This workflow makes it, so do not make one by hand."
+            exit 1
+          fi
+
   test:
+    needs: check
     uses: ./.github/workflows/test.yml
 
   # Runs the code of this repository, so it gets no rights to publish.
@@ -27,8 +52,6 @@ jobs:
           go-version-file: go.mod
           check-latest: true # with the latest security fixes
           cache: false # nothing that another workflow left behind
-      - name: The tag is the version
-        run: test "$GITHUB_REF_NAME" = "v$(make -s version)"
       - run: make -j3 release
       - name: The binary knows its commit
         run: ./dist/linux-amd64/cvecat version | tee /dev/stderr | grep -F "(commit $(git rev-parse HEAD | cut -c1-12),"
@@ -63,7 +86,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Versions before 1.0, and those like 1.0.0-rc.1, are previews.
+          # Versions before 1.0, and those like 1.0.0-rc1, are previews.
           case $GITHUB_REF_NAME in v0.*|*-*) preview=--prerelease ;; *) preview= ;; esac
           sed "s/VERSION/${GITHUB_REF_NAME#v}/g" .github/release-notes.md > notes.md
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag $preview \

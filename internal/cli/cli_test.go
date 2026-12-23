@@ -6,6 +6,7 @@ package cli
 
 import (
 	"bytes"
+	"os"
 	"runtime/debug"
 	"strings"
 	"testing"
@@ -48,6 +49,20 @@ func TestRun(t *testing.T) {
 				t.Errorf("stderr %q, want it to contain %q", got, tt.wantStderr)
 			}
 		})
+	}
+}
+
+// TestReadmeVersion checks that the README's download commands are for this
+// version, as they are copied and run.
+func TestReadmeVersion(t *testing.T) {
+	readme, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"\nversion=" + Version + " ", "cvecat-" + Version + "-linux-amd64.tar.gz", "cvecat-" + Version + "-windows-amd64.zip"} {
+		if !strings.Contains(string(readme), want) {
+			t.Errorf("the README lacks %q", want)
+		}
 	}
 }
 
