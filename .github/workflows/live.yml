@@ -1,0 +1,113 @@
+# Tries cvecat on real systems with cve.cat's current data: the runners
+# themselves, the newest images, and reports of real scanners. New vulnerabilities
+# and updated images change the findings, so those are only shown in the job's
+# summary, and never compared. This does not block a merge.
+name: live
+
+on:
+  schedule:
+    - cron: "41 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # What do GitHub's own machines have installed?
+  runners:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, expect: dpkg}
+          - {os: windows-latest, expect: ""}
+          - {os: macos-latest, expect: ""}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go build -o bin/ ./cmd/cvecat
+      - run: bin/cvecat status
+      - name: Scan this runner
+        env:
+          EXPECT: ${{ matrix.expect }}
+        run: .github/live.sh "${{ matrix.os }}" "$EXPECT" bin/cvecat scan --global
+
+  # One job for all images, so that cve.cat is asked for each file once.
+  images:
+    runs-on: ubuntu-24.04
+    env:
+      CGO_ENABLED: "0"
+      CVECAT_CACHE_DIR: /tmp/cvecat-cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go build -o bin/ ./cmd/cvecat
+      - name: Scan the newest images from the inside
+        run: |
+          mkdir -m 700 "$CVECAT_CACHE_DIR"
+          failed=0
+          while read -r image manager; do
+            .github/live.sh "$image" "$manager" docker run --rm --user "$(id -u)" \
+              -v "$PWD/bin/cvecat:/cvecat:ro" -v "$CVECAT_CACHE_DIR:/cache" -e CVECAT_CACHE_DIR=/cache \
+              --entrypoint /cvecat "$image" scan "$manager" || failed=1
+          done <<'END'
+          debian:latest dpkg
+          ubuntu:latest dpkg
+          fedora:latest rpm
+          rockylinux/rockylinux:10 rpm
+          alpine:latest apk
+          archlinux:latest pacman
+          python:latest dpkg
+          END
+          exit $failed
+
+  # Reports in the formats that scanners write today. The scanners are pinned by
+  # digest, as they are programs of others; their databases are not.
+  scanners:
+    runs-on: ubuntu-24.04
+    env:
+      TARGET: debian:13-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go build -o bin/ ./cmd/cvecat
+      - name: Syft, Grype and Trivy
+        run: |
+          docker run --rm anchore/syft@sha256:1be4f32a53fdf0e20751603b88a26853044648089a017cc5cad7f5778a9fda03 \
+            "$TARGET" -q -o cyclonedx-json > syft.json
+          docker run --rm anchore/grype@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77 \
+            "$TARGET" -q -o json > grype.json
+          docker run --rm aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --quiet --format json "$TARGET" > trivy.json
+      - run: .github/live.sh "SBOM by Syft" dpkg bin/cvecat scan --sbom syft.json
+      - run: .github/live.sh "Report by Grype" Grype bin/cvecat triage grype.json
+      - run: .github/live.sh "Report by Trivy" Trivy bin/cvecat triage trivy.json
+
+  # Known vulnerabilities in what cvecat itself is made of.
+  own-dependencies:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...

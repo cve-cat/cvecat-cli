@@ -1,0 +1,115 @@
+# Must pass before a merge or a release. Nothing in it changes by itself: tests
+# use a made-up cve.cat, and images are pinned by digest. So if it fails, the
+# change is at fault, not a new vulnerability or an updated image.
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call: # by release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # All tests, on every system there is a runner for.
+  unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+
+  # The two 32-bit builds. An x86-64 processor runs the first by itself.
+  unit-32bit:
+    runs-on: ubuntu-24.04
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: x86
+        run: GOARCH=386 go test ./...
+      - name: ARM, emulated
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends qemu-user
+          GOARCH=arm GOARM=6 go test -exec qemu-arm ./...
+
+  # What needs one system only.
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Formatting
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+      - name: Modules are tidy
+        run: go mod tidy -diff
+      - name: Race detector
+        run: go test -race ./...
+      - name: Everything a release has
+        run: |
+          make -j3 release
+          cat dist/release/SHA256SUMS
+          ./dist/linux-amd64/cvecat version
+
+  # Reads the packages of real distributions, from the inside. The numbers are
+  # those of the image, so a new digest needs new ones: the failing test prints
+  # them.
+  images:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: debian:13-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
+            packages: dpkg 78 3.5.10-1~deb13u1
+          - image: ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
+            packages: dpkg 92 3.0.13-0ubuntu3.18
+          - image: fedora:43@sha256:f01112b9a1f1d0504ad962d9adfa401425033f8ab067e0a821904ebdde5b8ca5
+            packages: rpm 141 1:3.5.9-1.fc43
+          - image: rockylinux/rockylinux:10@sha256:d24beedc58f79b9e0e9289fedaa4fcbcbe692b1438883a86f177fd7c51053ca8
+            packages: rpm 137 1:3.5.9-1.el10_3
+          - image: alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+            packages: apk 16 3.5.9-r0
+          - image: archlinux:base@sha256:ff915a70e9b20e35d4bd0b596df4d5955ad252c3df03b9fcc8f71890ea5ae334
+            packages: pacman 137 4.1.1-1
+          - image: gcr.io/distroless/base-debian13@sha256:923cd61432dc06a56a66d41059814c462411d341c2e5aec92f3f281667a6dd69
+            packages: dpkg 10 3.5.10-1~deb13u1
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Scan ${{ matrix.image }}
+        env:
+          IMAGE: ${{ matrix.image }}
+          CVECAT_TEST_MACHINE: ${{ matrix.packages }}
+        run: |
+          CGO_ENABLED=0 go test -c -o cli.test ./internal/cli
+          docker run --rm --network none -e CVECAT_TEST_MACHINE -v "$PWD/cli.test:/cli.test:ro" \
+            --entrypoint /cli.test "$IMAGE" -test.run '^TestScanThisMachine$' -test.v | tee result.txt
+          # A test that skipped itself would pass too.
+          grep -q '^--- PASS: TestScanThisMachine' result.txt

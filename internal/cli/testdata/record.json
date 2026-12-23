@@ -1,0 +1,31 @@
+{
+ "schema_version": 1,
+ "id": "CVE-2099-0001",
+ "title": "=HYPERLINK(\"https://evil.example/\")",
+ "description": "A flaw\u001b[2J\u001b]0;owned\u0007 in Widget\u202e.\n\nSecond paragraph.",
+ "state": "PUBLISHED",
+ "assigner": "acme",
+ "published": "2099-01-02T00:00:00Z",
+ "modified": null,
+ "aliases": [],
+ "cvss": {"score": 9.8, "severity": "CRITICAL", "version": "3.1", "vector": "CVSS:3.1/AV:N"},
+ "cwes": ["CWE-1", "CWE-2"],
+ "kev": {"date_added": "2099-01-03", "due_date": null, "known_ransomware_use": "Unknown", "required_action": null, "name": null},
+ "catalogs": {"vulncheck_kev": {"date_added": "2099-01-02", "ransomware": true}},
+ "epss": {"score": 0.1234, "percentile": 0.9, "date": "2099-01-04"},
+ "risk": {"score": 71, "label": "Some new label", "version": 2},
+ "exploited": {"level": "official", "since": "2099-01-02", "sources": ["cisa_kev", "vulncheck_kev", "some_new_source"]},
+ "ssvc": null,
+ "affected": [
+  {"source": "cvelist", "vendor": "Acme", "product": "Widget", "ecosystem": null, "package": null, "versions": [">= 1.0, < 1.2"]}
+ ],
+ "references": [
+  {"url": "https://acme.example/advisory", "tags": ["vendor-advisory"]},
+  {"url": "https://github.com/someone/CVE-2099-0001-poc", "tags": []}
+ ],
+ "exploits": null,
+ "sightings": null,
+ "writeup": null,
+ "history": [],
+ "a_field_added_later": {"x": 1}
+}

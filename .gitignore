@@ -1,5 +1,10 @@
+# What "make build" and "make cross" write
 /bin/
 /dist/
-/cvecat-cli
-/cvecat-cli.exe
+
+# What "go build ./cmd/cvecat" writes
+/cvecat
+/cvecat.exe
+
+# Local planning notes, not part of the public repository
 /docs-local/

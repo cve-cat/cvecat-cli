@@ -1,3 +1,7 @@
+// Tests of the command line itself: choosing commands, exit codes, and what
+// goes to stdout or stderr. None of them needs the site. The tests of each
+// command are in files of their own.
+
 package cli
 
 import (
@@ -7,6 +11,8 @@ import (
 	"testing"
 )
 
+// TestRun runs whole command lines and checks the exit code and both streams.
+// Scripts rely on all three.
 func TestRun(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -15,13 +21,20 @@ func TestRun(t *testing.T) {
 		wantStdout string // a prefix; "" means stdout must be empty
 		wantStderr string // a substring; "" means stderr must be empty
 	}{
-		{"version", []string{"version"}, 0, "cvecat-cli " + Version + " (", ""},
-		{"version flag", []string{"--version"}, 0, "cvecat-cli " + Version + " (", ""},
+		{"version", []string{"version"}, 0, "cvecat " + Version + " (", ""},
+		{"version flag", []string{"--version"}, 0, "cvecat " + Version + " (", ""},
 		{"version with an argument", []string{"version", "x"}, 2, "", "takes no arguments"},
-		{"help", []string{"help"}, 0, "cvecat-cli answers", ""},
+		{"help", []string{"help"}, 0, "cvecat answers", ""},
 		{"no command", nil, 2, "", "Usage:"},
 		{"unknown command", []string{"nope"}, 2, "", `unknown command "nope"`},
+		{"command help", []string{"show", "-h"}, 0, "Usage: cvecat show", ""},
+		{"show without an ID", []string{"show"}, 2, "", "at least one ID"},
+		{"show with a bad ID", []string{"show", "CVE-2024-1", "CVE-2024-3400"}, 2, "", `"CVE-2024-1" is not`},
+		{"bad format", []string{"show", "CVE-2024-3400", "--format", "xml"}, 2, "", "must be one of text, json, csv"},
+		{"unknown flag", []string{"status", "--nope"}, 2, "", "not defined"},
 	}
+	// An empty wantStdout or wantStderr is a check too: that nothing is
+	// printed there.
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
@@ -38,9 +51,12 @@ func TestRun(t *testing.T) {
 	}
 }
 
+// TestCommitFrom checks how the git commit is worded, including that a build
+// from changed source says so.
 func TestCommitFrom(t *testing.T) {
 	rev := debug.BuildSetting{Key: "vcs.revision", Value: "0123456789abcdef0123"}
 	dirty := debug.BuildSetting{Key: "vcs.modified", Value: "true"}
+	// From what should come out to what Go recorded.
 	for want, settings := range map[string][]debug.BuildSetting{
 		"unknown":               nil,
 		"0123456789ab":          {rev},
